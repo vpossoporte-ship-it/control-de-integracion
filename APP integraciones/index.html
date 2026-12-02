@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Control de Integraciones</title>
+  <link rel="manifest" href="manifest.json" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-slate-100 text-slate-800 pb-20">
+
+  <header class="bg-blue-700 text-white p-4 shadow-md sticky top-0 z-10 flex justify-between items-center">
+    <h1 class="font-bold text-lg">Integraciones POS</h1>
+    <button onclick="cargarDatos()" class="bg-blue-600 px-3 py-1 rounded text-sm border border-blue-400">
+      ↻ Actualizar
+    </button>
+  </header>
+
+  <main class="max-w-3xl mx-auto p-4 space-y-5">
+
+    <!-- Tarjetas de Estadísticas -->
+    <section class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div class="bg-white p-3 rounded-xl shadow-sm border-l-4 border-slate-500">
+        <p class="text-xs text-slate-500">Total</p>
+        <p id="stat-total" class="text-2xl font-bold">0</p>
+      </div>
+      <div class="bg-white p-3 rounded-xl shadow-sm border-l-4 border-emerald-500">
+        <p class="text-xs text-slate-500">Completados</p>
+        <p id="stat-completados" class="text-2xl font-bold text-emerald-600">0</p>
+      </div>
+      <div class="bg-white p-3 rounded-xl shadow-sm border-l-4 border-amber-500">
+        <p class="text-xs text-slate-500">En Progreso</p>
+        <p id="stat-pendientes" class="text-2xl font-bold text-amber-600">0</p>
+      </div>
+      <div class="bg-white p-3 rounded-xl shadow-sm border-l-4 border-rose-500">
+        <p class="text-xs text-slate-500">Sin Avance (0%)</p>
+        <p id="stat-sin-avance" class="text-2xl font-bold text-rose-600">0</p>
+      </div>
+    </section>
+
+    <!-- Gráficos -->
+    <section class="bg-white p-4 rounded-xl shadow-sm">
+      <h2 class="font-semibold text-sm text-slate-600 mb-2">Estado General y Terminales</h2>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
+        <div class="h-48 flex justify-center">
+          <canvas id="chartEstados"></canvas>
+        </div>
+        <div class="h-48 flex justify-center">
+          <canvas id="chartTerminales"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- Buscador y Filtros -->
+    <section class="space-y-2">
+      <input type="text" id="buscador" oninput="renderizarLista()" placeholder="Buscar por comercio, ID o terminal asignada..." class="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2 text-sm shadow-sm" />
+      <div class="flex gap-2 overflow-x-auto pb-1">
+        <button onclick="filtrar('TODOS', this)" class="filtro-btn bg-blue-700 text-white px-3 py-1.5 rounded-full text-xs font-medium">Todos</button>
+        <button onclick="filtrar('COMPLETADO', this)" class="filtro-btn bg-white text-slate-600 px-3 py-1.5 rounded-full text-xs font-medium border">Completados</button>
+        <button onclick="filtrar('PROGRESO', this)" class="filtro-btn bg-white text-slate-600 px-3 py-1.5 rounded-full text-xs font-medium border">Pendientes</button>
+        <button onclick="filtrar('SIN_AVANCE', this)" class="filtro-btn bg-white text-slate-600 px-3 py-1.5 rounded-full text-xs font-medium border">Sin Avance</button>
+      </div>
+    </section>
+
+    <!-- Lista de Comercios -->
+    <section id="lista-comercios" class="space-y-3">
+      <p class="text-center text-sm text-slate-400 py-8">Cargando integraciones...</p>
+    </section>
+
+  </main>
+
+  <button onclick="abrirModal()" class="fixed bottom-5 right-5 bg-blue-700 text-white w-14 h-14 rounded-full shadow-lg text-2xl flex items-center justify-center hover:bg-blue-800">
+    +
+  </button>
+
+  <!-- Modal Formulario -->
+  <div id="modal" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-20 overflow-y-auto">
+    <div class="bg-white rounded-2xl w-full max-w-md p-5 space-y-3 my-auto">
+      <div class="flex justify-between items-center border-b pb-2">
+        <h3 id="modal-titulo" class="font-bold text-lg">Nueva Integración</h3>
+        <button onclick="cerrarModal()" class="text-slate-400 text-2xl leading-none">×</button>
+      </div>
+
+      <form id="form-integracion" onsubmit="guardarRegistro(event)" class="space-y-3 text-sm">
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-xs font-medium text-slate-600">ID *</label>
+            <input type="text" id="f-id" required class="w-full border rounded-lg p-2" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600">Avance % (<span id="lbl-avance">0</span>%)</label>
+            <input type="range" id="f-avance" min="0" max="100" step="5" value="0" oninput="actualizarSlider(this.value)" class="w-full mt-2" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-slate-600">Nombre del Comercio *</label>
+          <input type="text" id="f-comercio" required class="w-full border rounded-lg p-2" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-xs font-medium text-slate-600">Fecha de Inicio</label>
+            <input type="date" id="f-inicio" class="w-full border rounded-lg p-2" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600">Fecha de Final</label>
+            <input type="date" id="f-final" class="w-full border rounded-lg p-2" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-xs font-medium text-slate-600">Tipo de Integración</label>
+            <input list="lista-tipos" id="f-tipo" class="w-full border rounded-lg p-2 bg-white" />
+            <datalist id="lista-tipos">
+              <option value="Transaccion Manager"></option>
+              <option value="SDK acople"></option>
+            </datalist>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600">Terminal</label>
+            <input list="lista-terminales" id="f-terminal" class="w-full border rounded-lg p-2 bg-white" />
+            <datalist id="lista-terminales">
+              <option value="Pinpad Lane 3000"></option>
+              <option value="Pinpad Lane 3600"></option>
+              <option value="Pinpad Verifone"></option>
+            </datalist>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-xs font-medium text-slate-600">Terminal Asignada</label>
+            <input type="text" id="f-terminal-asignada" class="w-full border rounded-lg p-2" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600">Versión Componente</label>
+            <input type="text" id="f-version" class="w-full border rounded-lg p-2" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-slate-600">Observaciones</label>
+          <textarea id="f-observaciones" rows="2" class="w-full border rounded-lg p-2"></textarea>
+        </div>
+
+        <div class="pt-2 flex gap-2">
+          <button type="button" onclick="cerrarModal()" class="w-1/2 border py-2 rounded-lg text-slate-600">Cancelar</button>
+          <button type="submit" id="btn-guardar" class="w-1/2 bg-blue-700 text-white py-2 rounded-lg font-medium">Guardar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    // PEGA AQUÍ LA URL DE TU GOOGLE APPS SCRIPT
+    const API_URL = "https://script.google.com/macros/s/AKfycbzvXAdKQX6fPj_yiDuzkdKk9JeMVZHeYVE8yXXzrEUUQqwNNP6p4QbAVoA8WL2ZnBFliA/exec";
+
+    let registros = [];
+    let listaActualFiltrada = [];
+    let filtroActual = "TODOS";
+    let chartEstadosInstance = null;
+    let chartTerminalesInstance = null;
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("sw.js");
+    }
+
+    async function cargarDatos() {
+      try {
+        const res = await fetch(API_URL);
+        registros = await res.json();
+        actualizarDashboard();
+        renderizarLista();
+      } catch (err) {
+        document.getElementById("lista-comercios").innerHTML =
+          `<p class="text-center text-rose-600 text-sm py-4">Error al conectar con Google Sheets. Verifica tu API_URL.</p>`;
+      }
+    }
+
+    function normalizarPorcentaje(val) {
+      if (typeof val === "string") val = val.replace("%", "").trim();
+      let num = Number(val) || 0;
+      if (num > 0 && num <= 1) num = Math.round(num * 100);
+      return num;
+    }
+
+    function obtenerEstado(r) {
+      const pct = normalizarPorcentaje(r.porcentaje);
+      if (pct >= 100) return "COMPLETADO";
+      if (pct === 0) return "SIN_AVANCE";
+      return "PROGRESO";
+    }
+
+    function actualizarDashboard() {
+      let completados = 0, progreso = 0, sinAvance = 0;
+      const conteoTerminales = {};
+
+      registros.forEach(r => {
+        const est = obtenerEstado(r);
+        if (est === "COMPLETADO") completados++;
+        else if (est === "PROGRESO") progreso++;
+        else sinAvance++;
+
+        const term = r.terminal || "Sin definir";
+        conteoTerminales[term] = (conteoTerminales[term] || 0) + 1;
+      });
+
+      document.getElementById("stat-total").textContent = registros.length;
+      document.getElementById("stat-completados").textContent = completados;
+      document.getElementById("stat-pendientes").textContent = progreso;
+      document.getElementById("stat-sin-avance").textContent = sinAvance;
+
+      if (chartEstadosInstance) chartEstadosInstance.destroy();
+      chartEstadosInstance = new Chart(document.getElementById("chartEstados"), {
+        type: "doughnut",
+        data: {
+          labels: ["Completados", "En Progreso", "Sin Avance"],
+          datasets: [{
+            data: [completados, progreso, sinAvance],
+            backgroundColor: ["#10b981", "#f59e0b", "#f43f5e"]
+          }]
+        },
+        options: { maintainAspectRatio: false, plugins: { legend: { position: "bottom" } } }
+      });
+
+      if (chartTerminalesInstance) chartTerminalesInstance.destroy();
+      chartTerminalesInstance = new Chart(document.getElementById("chartTerminales"), {
+        type: "bar",
+        data: {
+          labels: Object.keys(conteoTerminales),
+          datasets: [{
+            label: "Equipos",
+            data: Object.values(conteoTerminales),
+            backgroundColor: "#2563eb"
+          }]
+        },
+        options: { maintainAspectRatio: false, plugins: { legend: { display: false } } }
+      });
+    }
+
+    function filtrar(tipo, btnElement) {
+      filtroActual = tipo;
+      document.querySelectorAll(".filtro-btn").forEach(btn => {
+        btn.classList.remove("bg-blue-700", "text-white");
+        btn.classList.add("bg-white", "text-slate-600");
+      });
+      btnElement.classList.remove("bg-white", "text-slate-600");
+      btnElement.classList.add("bg-blue-700", "text-white");
+      renderizarLista();
+    }
+
+    function renderizarLista() {
+      const contenedor = document.getElementById("lista-comercios");
+      const textoBusqueda = document.getElementById("buscador").value.toLowerCase().trim();
+
+      listaActualFiltrada = registros.filter(r => {
+        const coincideEstado = filtroActual === "TODOS" || obtenerEstado(r) === filtroActual;
+        const coincideTexto = !textoBusqueda ||
+          String(r.nombre || "").toLowerCase().includes(textoBusqueda) ||
+          String(r.id || "").toLowerCase().includes(textoBusqueda) ||
+          String(r.terminalAsignada || "").toLowerCase().includes(textoBusqueda);
+        return coincideEstado && coincideTexto;
+      });
+
+      if (!listaActualFiltrada.length) {
+        contenedor.innerHTML = `<p class="text-center text-sm text-slate-400 py-6">No se encontraron registros.</p>`;
+        return;
+      }
+
+      contenedor.innerHTML = listaActualFiltrada.map((r, idx) => {
+        const pct = normalizarPorcentaje(r.porcentaje);
+        const est = obtenerEstado(r);
+        const badgeColor = est === "COMPLETADO" ? "bg-emerald-100 text-emerald-700" :
+                           est === "PROGRESO" ? "bg-amber-100 text-amber-700" : "bg-rose-100 text-rose-700";
+        const barColor = est === "COMPLETADO" ? "bg-emerald-500" :
+                         est === "PROGRESO" ? "bg-amber-500" : "bg-rose-500";
+
+        return `
+          <div onclick="editarRegistro(${idx})" class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 active:scale-[0.99] transition cursor-pointer">
+            <div class="flex justify-between items-start">
+              <div>
+                <span class="text-xs font-mono text-slate-400">${r.id || "-"}</span>
+                <h3 class="font-bold text-base text-slate-800">${r.nombre || "Sin nombre"}</h3>
+              </div>
+              <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full ${badgeColor}">${pct}%</span>
+            </div>
+
+            <div class="w-full bg-slate-200 h-2 rounded-full mt-2 overflow-hidden">
+              <div class="${barColor} h-2" style="width: ${pct}%"></div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-y-1 text-xs text-slate-500 mt-3 pt-2 border-t">
+              <div><strong>Tipo:</strong> ${r.tipoIntegracion || "-"}</div>
+              <div><strong>Terminal:</strong> ${r.terminal || "-"}</div>
+              <div><strong>Asignada:</strong> ${r.terminalAsignada || "-"}</div>
+              <div><strong>Versión:</strong> ${r.versionComponente || "-"}</div>
+              <div><strong>Inicio:</strong> ${formatearFechaTexto(r.fechaInicio)}</div>
+              <div><strong>Final:</strong> ${formatearFechaTexto(r.fechaFinal)}</div>
+            </div>
+            ${r.observaciones ? `<p class="text-xs text-slate-600 bg-slate-50 rounded-lg p-2 mt-2 border">${r.observaciones}</p>` : ""}
+          </div>
+        `;
+      }).join("");
+    }
+
+    function formatearFechaTexto(val) {
+      if (!val) return "-";
+      return String(val).split("T")[0];
+    }
+
+    function formatearFechaInput(val) {
+      if (!val) return "";
+      const str = String(val).split("T")[0];
+      return /^\d{4}-\d{2}-\d{2}$/.test(str) ? str : "";
+    }
+
+    function actualizarSlider(val) {
+      document.getElementById("lbl-avance").textContent = val;
+      if (Number(val) === 100 && !document.getElementById("f-final").value) {
+        document.getElementById("f-final").value = new Date().toISOString().split("T")[0];
+      }
+    }
+
+    function abrirModal(editar = false) {
+      document.getElementById("modal").classList.remove("hidden");
+      document.getElementById("modal").classList.add("flex");
+      if (!editar) {
+        document.getElementById("modal-titulo").textContent = "Nueva Integración";
+        document.getElementById("form-integracion").reset();
+        document.getElementById("f-id").readOnly = false;
+        document.getElementById("lbl-avance").textContent = "0";
+        document.getElementById("f-inicio").value = new Date().toISOString().split("T")[0];
+      }
+    }
+
+    function cerrarModal() {
+      document.getElementById("modal").classList.add("hidden");
+      document.getElementById("modal").classList.remove("flex");
+    }
+
+    function editarRegistro(idx) {
+      const r = listaActualFiltrada[idx];
+      if (!r) return;
+      abrirModal(true);
+      document.getElementById("modal-titulo").textContent = "Editar Integración";
+      document.getElementById("f-id").value = r.id || "";
+      document.getElementById("f-id").readOnly = true;
+      document.getElementById("f-comercio").value = r.nombre || "";
+      document.getElementById("f-inicio").value = formatearFechaInput(r.fechaInicio);
+      document.getElementById("f-final").value = formatearFechaInput(r.fechaFinal);
+      const pct = normalizarPorcentaje(r.porcentaje);
+      document.getElementById("f-avance").value = pct;
+      document.getElementById("lbl-avance").textContent = pct;
+      document.getElementById("f-tipo").value = r.tipoIntegracion || "";
+      document.getElementById("f-terminal").value = r.terminal || "";
+      document.getElementById("f-terminal-asignada").value = r.terminalAsignada || "";
+      document.getElementById("f-version").value = r.versionComponente || "";
+      document.getElementById("f-observaciones").value = r.observaciones || "";
+    }
+
+    async function guardarRegistro(e) {
+      e.preventDefault();
+      const btn = document.getElementById("btn-guardar");
+      btn.disabled = true;
+      btn.textContent = "Guardando...";
+
+      const payload = {
+        id: document.getElementById("f-id").value.trim(),
+        nombre: document.getElementById("f-comercio").value.trim(),
+        fechaInicio: document.getElementById("f-inicio").value,
+        fechaFinal: document.getElementById("f-final").value || "Pendiente",
+        porcentaje: Number(document.getElementById("f-avance").value) / 100,
+        tipoIntegracion: document.getElementById("f-tipo").value.trim(),
+        terminal: document.getElementById("f-terminal").value.trim(),
+        terminalAsignada: document.getElementById("f-terminal-asignada").value.trim(),
+        versionComponente: document.getElementById("f-version").value.trim(),
+        observaciones: document.getElementById("f-observaciones").value.trim()
+      };
+
+      try {
+        await fetch(API_URL, {
+          method: "POST",
+          mode: "no-cors",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify(payload)
+        });
+        cerrarModal();
+        setTimeout(() => {
+          cargarDatos();
+        }, 1200);
+      } catch (err) {
+        console.error("Error al guardar:", err);
+        alert("Error al enviar los datos. Revisa la consola (F12).");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Guardar";
+      }
+    
+    }
+
+    cargarDatos();
+  </script>
+</body>
+</html>
